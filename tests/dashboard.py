@@ -1,0 +1,115 @@
+"""Local browser UI contract only. No device connection or live network rules."""
+import json
+import os
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+base = Path(__file__).resolve().parents[1] / "frontend"
+sample = {"online":True,"mac": "02:00:00:00:00:01", "live": {
+    "hostname": "Study-Tablet", "ip": "192.0.2.42", "state": "REACHABLE", "since": 1700000000000}}
+state = dict(devices=[{"online":False,"systemBlocked":True,"name":"Old phone","mac":"02:00:00:00:00:02"},sample], events=[], days=[], profiles=[], ap="test0", count=1,
+             engine="Idle", status="Hotspot on", enabled=True, restart=False)
+sent = []
+
+
+def handle(route):
+    request = route.request
+    path = request.url.partition("http://127.0.0.1:8876")[2]
+    if path.startswith("/api/"):
+        assert request.headers["authorization"] == "Bearer fixture"
+        if request.method == "POST":
+            assert request.headers["origin"] == "http://127.0.0.1:8876"
+            sent.append(request.post_data_json)
+            if sent[-1]["action"]=="refresh":
+                state["scan"]=state.get("scan",0)+1
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(state))
+    elif path in ("/", "/main.css", "/main.js"):
+        route.fulfill(path=base / ("index.html" if path == "/" else "dist" + path))
+    else:
+        route.abort()
+
+
+def screenshots(browser):
+    """Capture the bundled UI with documentation-only sample records."""
+    out=base.parent/"docs"/"images"
+    out.mkdir(parents=True,exist_ok=True)
+    clients=[
+        dict(mac="02:00:00:00:01:01",online=True,managed=True,name="Study tablet",
+             live=dict(ip="192.0.2.18",since=1735732800000),down=2000,up=1000,quota=500000000,total=True,
+             rx=236000000,tx=18000000,dr=196000,ur=46000),
+        dict(mac="02:00:00:00:01:02",online=True,managed=True,name="Guest laptop",
+             live=dict(ip="192.0.2.25",since=1735736400000),down=5000,up=2000,rx=47000000,tx=3000000,dr=362000,ur=12000),
+        dict(mac="02:00:00:00:01:03",online=False,systemBlocked=True,name="Old phone")]
+    saved=state.copy()
+    state.update(devices=clients, count=2, engine="Active · 2 managed",ap="wlan2")
+    page=browser.new_page(viewport={"width":390,"height":844},device_scale_factor=2,timezone_id="UTC")
+    page.route("**/*",handle)
+    page.goto("http://127.0.0.1:8876/#fixture")
+    page.get_by_text("Study tablet",exact=True).wait_for()
+    page.screenshot(path=out/"overview.png")
+    page.get_by_role("button",name="Devices",exact=True).click()
+    page.screenshot(path=out/"devices.png")
+    page.get_by_text("Study tablet",exact=True).click()
+    page.get_by_role("dialog").wait_for()
+    page.screenshot(path=out/"limits.png")
+    page.close()
+    state.update(saved)
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch()
+    if "--screenshots" in sys.argv:
+        screenshots(browser)
+    for width, mode in [(360, "light"), (412, "dark")]:
+        page = browser.new_page(viewport={"width": width, "height": 780}, color_scheme=mode)
+        page.set_default_timeout(4000)
+        page.route("**/*", handle)
+        page.goto("http://127.0.0.1:8876/#fixture")
+        page.get_by_text("192.0.2.42").wait_for()
+        assert page.locator(".tile .online,.tile .offline").all_text_contents()==["Online","Offline"]
+        page.get_by_text("Study-Tablet",exact=True).click()
+        assert page.get_by_label("Device name").get_attribute("placeholder")=="Study-Tablet"
+        page.get_by_text("Normal", exact=True).click()
+        page.get_by_text("500 MB", exact=True).click()
+        page.get_by_label("Device name").fill("Study phone")
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        page.get_by_text("Save settings").click()
+        page.get_by_role("dialog").wait_for(state="hidden")
+        assert sent[-1]["down"] == 2000 and sent[-1]["up"] == 1000
+        assert sent[-1]["mb"] == 500 and sent[-1]["managed"] and sent[-1]["total"]
+        for tab in ["Devices", "Usage", "Settings", "Overview"]:
+            page.get_by_role("button", name=tab, exact=True).click()
+            page.get_by_role("heading", name=tab, exact=True).wait_for()
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        sample["name"]="Desk alias"
+        page.goto("about:blank")
+        page.goto("http://127.0.0.1:8876/#fixture")
+        page.get_by_text("Desk alias",exact=True).wait_for()
+        page.get_by_role("button", name="Devices", exact=True).click()
+        for label,expected in [("Online","Desk alias"),("Offline","Old phone"),("Blocked","Old phone")]:
+            page.get_by_role("button",name=label,exact=True).click()
+            assert page.locator(".tile b").all_text_contents()==[expected]
+        page.get_by_role("button",name="All",exact=True).click()
+        page.get_by_text("Blocked by Android",exact=True).wait_for()
+        page.evaluate("""() => {
+          const main=document.querySelector("main")
+          const point=y=>new Touch({identifier:1,target:main,clientX:90,clientY:y})
+          main.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,touches:[point(400)]}))
+          main.dispatchEvent(new TouchEvent("touchend",{bubbles:true,changedTouches:[point(150)]}))
+        }""")
+        page.get_by_text("Updated",exact=True).wait_for()
+        assert sent[-1]=={"action":"refresh"}
+        search=page.get_by_placeholder("Find name, MAC or IP")
+        search.fill("no-match")
+        page.get_by_text("No matching addresses.").wait_for()
+        search.fill("study-tablet")
+        page.get_by_text("Desk alias",exact=True).wait_for()
+        del sample["name"]
+        del sample["live"]["hostname"]
+        page.goto("about:blank")
+        page.goto("http://127.0.0.1:8876/#fixture")
+        page.get_by_text("Device · 00:00:01",exact=True).wait_for()
+        sample["live"]["hostname"]="Study-Tablet"
+        page.close()
+    browser.close()
+    print("Dashboard form, tabs, auth header and narrow layout checks passed")
