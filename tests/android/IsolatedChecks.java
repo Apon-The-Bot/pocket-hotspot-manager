@@ -138,6 +138,22 @@ public class IsolatedChecks extends Instrumentation {
                 if(mode!=2)for(String k:new String[]{"a80","b80"})Policy.check(res.matches("(?s).*METER "+k+" [1-9][0-9]*.*"),"Counter "+k);
                 Policy.check(res.contains("METER a81 0")&&res.contains("METER b81 0")&&res.contains("REMOVED"),"Isolation or cleanup");
             }
+            // Three slots, abandoned controller, foreign priority and a clean restart.
+            String args="set -- manage 00:00:00:00:00:00 256 128 0 02:00:00:00:00:02 2000 1000 0 02:00:00:00:00:04 0 0 0\n";
+            String stale=setup+args+core+"\ntrap - EXIT HUP INT TERM\n"+args+core+"\nsnapshot\nrollback\n";
+            String result=run(stale);
+            Policy.check(result.contains("RECOVERED") && result.contains("REMOVED") &&
+                result.contains("METER a82") && result.contains("METER b82"),"Recovery failed");
+            String foreign=setup+args+core+"\ntrap - EXIT HUP INT TERM\n"+
+                "if (set -- manage 02:00:00:00:00:06 0 0 0\n"+core+"\n); then exit 7; fi\n"+
+                "snapshot\nrollback\n";
+            result=run(foreign);
+            Policy.check(result.contains("unrecognized filters") && result.contains("METER a82"),"Foreign filter changed");
+            s.problem("priority in use");
+            s.gap("Counter coverage interrupted");
+            s.command(new JSONObject().put("action","ackGap"));
+            Policy.check(s.snapshot().getString("gap").isEmpty() && s.snapshot().getJSONArray("events").toString().contains("priority in use"),"Logs");
+            report("Three-client stale recovery, foreign priority and log history passed");
             b.putString("result","PASS");finish(0,b);
         }catch(Throwable t){b.putString("result",t.toString()+" "+t.getStackTrace()[0]);finish(1,b);}
     }

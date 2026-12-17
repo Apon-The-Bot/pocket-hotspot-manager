@@ -45,6 +45,14 @@ Save and wait for **Active**. Test each direction on the guest. A 2000 Kbps limi
 
 Install newer releases from the same signing key over the existing app. A development APK and the public APK use different signing keys. If Android reports a signature conflict, record your settings first. Uninstalling deletes the local database. Before removing the app, disable enforcement, wait for Idle and verify guest connectivity. Then revoke the app’s root permission and uninstall.
 
+## Diagnostics in v0.8
+
+Open **Logs** or tap **View logs** on a warning. Check the interface, connected and managed counts, retry count, last scan and last traffic sample. **Problems** filters the latest 150 local events. **All events** includes successful installs and changes. Device names and addresses can appear in activity entries. Redact them before sharing.
+
+A priority conflict can mean an earlier process left filters behind. The engine checks paired handles, directions, Ethernet masks, saved MACs and action types before reclaiming matching rules. Unknown rules stay in place. If retries continue, check other traffic managers. Never flush system filters.
+
+A counter gap refers to historical usage. After recovery, **Acknowledge gap** dismisses the warning without clearing totals, quotas or event history. Missed bytes cannot be reconstructed.
+
 ## Troubleshooting
 
 | Symptom | What to check |

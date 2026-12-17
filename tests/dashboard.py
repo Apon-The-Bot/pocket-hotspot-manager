@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 base = Path(__file__).resolve().parents[1] / "frontend"
 sample = {"online":True,"mac": "02:00:00:00:00:01", "live": {
     "hostname": "Study-Tablet", "ip": "192.0.2.42", "state": "REACHABLE", "since": 1700000000000}}
-state = dict(devices=[{"online":False,"systemBlocked":True,"name":"Old phone","mac":"02:00:00:00:00:02"},sample], events=[], days=[], profiles=[], ap="test0", count=1,
+state = dict(devices=[{"online":False,"systemBlocked":True,"name":"Old phone","mac":"02:00:00:00:00:02"},sample], events=[[1700000000000,"Error · priority in use"],[1700000001000,"Verified · 3 managed"]], days=[], profiles=[], ap="test0", count=1,
              engine="Idle", status="Hotspot on", enabled=True, restart=False)
 sent = []
 
@@ -77,6 +77,10 @@ with sync_playwright() as pw:
         page.get_by_role("dialog").wait_for(state="hidden")
         assert sent[-1]["down"] == 2000 and sent[-1]["up"] == 1000
         assert sent[-1]["mb"] == 500 and sent[-1]["managed"] and sent[-1]["total"]
+        page.get_by_role("button",name="Logs",exact=True).click()
+        page.get_by_text("Verified · 3 managed",exact=True).wait_for()
+        page.get_by_text("Problems",exact=True).click()
+        assert page.locator(".log").count()==1 and "priority in use" in page.locator(".log").inner_text()
         for tab in ["Devices", "Usage", "Settings", "Overview"]:
             page.get_by_role("button", name=tab, exact=True).click()
             page.get_by_role("heading", name=tab, exact=True).wait_for()

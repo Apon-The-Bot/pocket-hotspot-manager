@@ -41,7 +41,6 @@ rollback() {
         before=$(listing "$dir") || { failed=1; continue; }
         handle=$(echo "$before" | resolve "$suffix")
         [ -n "$handle" ] || { failed=1; continue; }
-        echo "$before" | awk -v h="$handle" -v d="$dir" '/^filter / {show=index($0,"fh " h " ")>0} show && /Sent /{print d,h,$0}'
         tc filter del dev "$ap" "$dir" protocol all pref 1 handle "$handle" u32 || failed=1
         after=$(listing "$dir") || failed=1
         echo "$after" | grep -Fq "fh $handle " && failed=1
@@ -98,6 +97,67 @@ fi
 [ "$1" = manage ] || fail "unknown operation"
 shift
 [ "$#" -ge 4 ] && [ "$#" -le 40 ] && [ $(( $# % 4 )) = 0 ] || fail "invalid device count"
+# Reclaim only paired PHM rules bound to saved MACs. The Android kernel
+# can report both u32 tables on each hook, so inspect each direction once.
+recover_pairs() {
+    inrows=$(listing ingress) || fail "cannot inspect ingress"
+    outrows=$(listing egress) || fail "cannot inspect egress"
+    printf '%s\n' "$inrows" "$outrows" | grep -q ' pref 1 ' || return 0
+    recovered=$(
+        printf 'HOOK a\n%s\nHOOK b\n%s\n' "$inrows" "$outrows" |
+        awk -v saved="$known" '
+        function finish(   mac,slot) {
+            if(!h)return
+            mac=tolower(first second)
+            slot=substr(h,length(h))
+            if(parts!=2 || length(mac)!=12 || !index(saved,"," mac ",") ||
+               (actions!="M" && actions!="LM" && actions!="B"))bad=1
+            if(hook=="a"){a[slot]=mac;na++}else{b[slot]=mac;nb++}
+            h=""
+        }
+        /^HOOK /{finish();hook=$2;next}
+        /^filter /{
+            finish()
+            if($4!="pref" || $5!="1")next
+            if($3!="all" || $6!="u32" || $7!="chain" || $8!="0"){bad=1;next}
+            if(NF==8 || ($10~/^[0-9a-f]+:$/ && $11=="ht" && $12=="divisor" && $13=="1"))next
+            if($10!~/^[0-9a-f]+::[ab]8[0-9]$/){bad=1;next}
+            if($10 !~ ("::" hook "8[0-9]$"))next
+            h=$10;parts=0;actions="";first="";second=""
+        }
+        h && $1=="match" {
+            parts++
+            if(hook=="a" && $4==-8 && $2~/\/ffffffff$/)first=substr($2,1,8)
+            else if(hook=="a" && $4==-4 && $2~/0000\/ffff0000$/)second=substr($2,1,4)
+            else if(hook=="b" && $4==-16 && $2~/^0000....\/0000ffff$/)first=substr($2,5,4)
+            else if(hook=="b" && $4==-12 && $2~/\/ffffffff$/)second=substr($2,1,8)
+            else bad=1
+        }
+        h && /action order/ {
+            if($4!="police")bad=1
+            else if(/action drop\/pipe/)actions=actions "L"
+            else if(/rate 100Mbit .*action continue\/continue/)actions=actions "M"
+            else if(/rate 100Mbit .*action drop\/drop/)actions=actions "B"
+            else bad=1
+        }
+        END{
+            finish()
+            if(bad || na==0 || na!=nb)exit 1
+            for(i=0;i<na;i++)if(!(i in a) || a[i]!=b[i])exit 1
+            for(i=0;i<na;i++)print "egress,::b8" i,"ingress,::a8" i
+        }'
+    ) || fail "priority in use: unrecognized filters, left unchanged"
+    [ -n "$recovered" ] || fail "unverified priority 1"
+    ( owned="$recovered"; rollback ) >/dev/null || fail "stale rule cleanup failed"
+    echo RECOVERED
+}
+known=","
+for address in ${PHM_SAVED:-} "$@"; do
+    case "$address" in
+        ??:??:??:??:??:??) known="$known$(echo "$address" | tr -d :),";;
+    esac
+done
+recover_pairs
 for dir in ingress egress; do
     existing=$(listing "$dir") || fail "cannot read filters"
     if echo "$existing" | grep -q ' pref 1 '; then fail "priority in use"; fi
@@ -117,7 +177,7 @@ snapshot() {
     echo END
 }
 install_rule() {
-    tc filter add dev "$ap" "$dir" protocol all pref 1 handle "$suffix" u32 match ether "$key" "$mac" "$@"
+    tc filter add dev "$ap" "$dir" protocol all pref 1 handle "$suffix" u32 match ether "$key" "$mac" "$@" || fail "install failed on $dir slot $slot"
 }
 block_slot() {
     target=$1
@@ -136,6 +196,7 @@ block_slot() {
     done
     echo "BLOCKED $target"
 }
+trap '' PIPE
 trap rollback EXIT
 trap 'exit 1' HUP INT TERM
 slot=0
@@ -173,7 +234,8 @@ while :; do
             fast) delay=0.15;;
             normal) delay=2;;
             block[0-9]) block_slot "${signal#block}";;
-            *) break;;
+            stop) break;;
+            *) fail "invalid control request";;
         esac
     else [ "$?" -gt 128 ] || break; fi
 done

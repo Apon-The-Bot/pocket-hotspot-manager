@@ -26,8 +26,14 @@ Redmi Note 7 (lavender), Evolution X Android 17, Magisk 31.1. One physical Wi-Fi
 - **Startup, v0.7.** The service started via the boot receiver after unlock. Wi-Fi hotspot needed manual activation. Discovery worked again. No active speed or quota rule was present during this restart.
 - **Isolated checks.** Android instrumentation exercised SQLite quota/reset/history and separate kernel tests with a second unmatched identity. Browser tests use synthetic records.
 
+## Multi-client recovery in v0.8
+
+Three physical guests were associated and two saved profiles were managed. The phone showed four installed filters. During a 12-second observation, a guest with 256 Kbps down and 128 Kbps up passed about 235 Kbps down and 100 Kbps up at the meter. Both police actions dropped excess packets. The other managed profile was idle. This verifies one limited client while multiple clients were connected.
+
+The isolated Android suite also installed three pairs in a disposable network namespace, simulated controller loss, recovered matching pairs and refused an unrelated set of MACs. The UI test checks the Problems filter. Historical counter gaps remain visible until acknowledged.
+
 ## Limits of the evidence
 
-Two simultaneous physical clients, other ROMs, full IPv6 coverage, offload paths, battery impact and long-running counter accuracy are unverified. Local traffic can count. The meter covers managed clients only. Interrupted service, a MAC change or missing counters can leave gaps. No billing accuracy or exact cutoff is promised.
+Two simultaneous saturated clients with separate limits, other ROMs, full IPv6 coverage, offload paths, battery impact and long-running counter accuracy are unverified. Local traffic can count. The meter covers managed clients only. Interrupted service, a MAC change or missing counters can leave gaps. No billing accuracy or exact cutoff is promised.
 
 The C meter and trial shell script are historical experiments. The app packages `android/network-engine/manage.sh` for enforcement. Device-specific backup and image verification scripts are research tools for one lavender build. They are outside the app installation process.

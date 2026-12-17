@@ -32,13 +32,14 @@
 | View Android’s hotspot block list alongside app blocks | Devices → Blocked |
 | Reset a quota or restore access | Device controls → Reset usage or Unblock |
 | View daily totals and recent activity | Usage |
+| Diagnose a stuck limit, retry or counter gap (v0.8+) | Logs → Problems |
 | Pause all rules or change startup behavior | Settings |
 
 ## Compatibility and limits
 
 - The app targets Wi-Fi tethering on rooted Android. The package minimum is Android 10. The only verified host is the Redmi Note 7 configuration above. **Root alone does not guarantee support.**
 - Requires Android Soft AP information and Linux traffic control with `clsact`, `u32`, policing and priority 1 available. A vendor ROM may restrict callbacks or route traffic around these hooks.
-- Up to ten managed MAC addresses can be configured. Throughput was tested with **one physical guest**. Simultaneous multi-device isolation and full IPv6 coverage remain unverified.
+- Up to ten managed MAC addresses can be configured. One guest’s limits were measured with three guests connected. Simultaneous independent throughput on multiple saturated clients and full IPv6 coverage remain unverified.
 - Limits use packet policing. Actual throughput can be lower. Quotas can overshoot and may include local traffic. Treat totals as estimates, never as carrier billing records.
 - A block in the app can leave Wi-Fi connected. Android hotspot blocks are displayed read-only. A changed private MAC creates a new identity.
 

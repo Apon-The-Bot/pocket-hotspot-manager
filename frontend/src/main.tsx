@@ -25,7 +25,7 @@ const presets=[
  {name:"Unlimited",down:0,up:0}]
 type Profile=typeof presets[number]
 type Peer={mac:string,systemBlocked?:boolean,online?:boolean,name?:string,hostname?:string,live?:{hostname?:string,state?:string,ip?:string,since?:number,lastIp?:string},rx?:number,tx?:number,quota?:number,total?:boolean,block?:boolean,managed?:boolean,blocked?:boolean,exhausted?:boolean,down?:number,up?:number,dr?:number,ur?:number}
-type State={devices:Peer[],status:string,engine:string,ap:string,count:number,events:[number,string][],days:[string,number,number][],profiles:Profile[],enabled:boolean,restart:boolean,error:string,gap:string,scan:number,sample:number}
+type State={attempts?:number,devices:Peer[],status:string,engine:string,ap:string,count:number,events:[number,string][],days:[string,number,number][],profiles:Profile[],enabled:boolean,restart:boolean,error:string,gap:string,scan:number,sample:number}
 const api=async(body?:object)=>{
  if(embedded)return new Promise<any>((resolve,reject)=>{
   const id=++serial
@@ -56,7 +56,8 @@ function Icon({i}:{i:number}){
  "M4 4h9v16H4zM8 17h1M17 7h4v10h-4",
  "M4 19V13M10 19V5M16 19V9M22 19V2",
  "M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z",
- "M4 9c4-5 12-5 16 0M7 13c3-3 7-3 10 0M10 17c1-1 3-1 4 0M12 20v.2"
+ "M4 9c4-5 12-5 16 0M7 13c3-3 7-3 10 0M10 17c1-1 3-1 4 0M12 20v.2",
+ "M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"
  ][i]}/></svg>
 }
 function Input({title,value,on}:{title:string,value:number,on:(n:number)=>void}){
@@ -131,6 +132,25 @@ function Settings({data,profiles,send}){
  </div>)}
  <button className="primary" onClick={()=>send({action:"profiles",profiles:list})}>Save presets</button></section></>
 }
+function Logs({data,send}:{data:State,send:(req:object)=>Promise<boolean>}){
+ const [errors,filter]=useState(false)
+ const problem=(s:string)=>/error|failed|interrupted|incomplete|missing|timeout|in use|denied|mismatch/i.test(s)
+ const events=data.events.filter(([,s])=>!errors||problem(s))
+ return <>
+ <section className="panel"><h2>Diagnostics</h2>
+ <p>{data.ap||"No interface"} · {data.count} online · {data.devices.filter(d=>d.managed).length} managed</p>
+ <p>Last scan {when(data.scan)}<br/>Last traffic sample {when(data.sample)} · {data.attempts||0} retries</p>
+ {data.error?.includes("priority")&&<p>Another rule occupies priority 1. Unrecognized filters are left in place. Check other traffic managers before retrying.</p>}
+ {data.gap&&!data.error&&(data.engine.startsWith("Active")||data.engine==="Idle")&&
+ <><p>Earlier gaps cannot be reconstructed. Acknowledging keeps usage and log entries.</p>
+ <button onClick={()=>send({action:"ackGap"})}>Acknowledge gap</button></>}
+ </section>
+ <section className="panel"><h2>Network log</h2>
+ <div className="chips">{["All events","Problems"].map((label,i)=><button key={label} className={errors===!!i?"chosen":""} onClick={()=>filter(!!i)}>{label}</button>)}</div>
+ <p>Latest 150 events on this phone. Hide device details before sharing.</p>
+ {events.map(([t,s],i)=><div className="log" key={i}><small>{new Date(t).toLocaleString()}</small><div className={problem(s)?"red":""}>{s}</div></div>)}
+ {!events.length&&<p>No matching events.</p>}</section></>
+}
 function App(){
  const [data,setData]=useState<State|null>(null),[tab,go]=useState(0),[q,search]=useState(""),[filter,choose]=useState("All")
  const [edit,open]=useState<Peer|null>(null),[network,err]=useState(""),[note,say]=useState("")
@@ -165,7 +185,7 @@ function App(){
      if(next.scan!==data?.scan){say("Updated");return true}
     }
     say("Still checking hotspot…")
-   }else{say("Saved · check service status");await refresh()}
+   }else{say(req.action==="ackGap"?"Gap acknowledged":"Saved · check service status");await refresh()}
    return true
   }catch(e){say(e.message);return false}
   finally{if(scan)busy.current=false}
@@ -174,14 +194,14 @@ function App(){
  const profiles=data.profiles.length?data.profiles:presets
  const controlled=data.devices.filter(p=>p.managed)
  const sum=(key:string)=>controlled.reduce((n,p)=>n+(p[key]||0),0)
- const pages=["Overview","Devices","Usage","Settings"]
+ const pages=["Overview","Devices","Usage","Settings","Logs"]
  const rank=(p:Peer)=>p.online?0:p.online===false?2:1
  const devices=[...data.devices].sort((a,b)=>rank(a)-rank(b))
  const list=devices.filter(p=>(filter==="All"||filter==="Managed"&&p.managed||filter==="Blocked"&&(p.systemBlocked||p.managed&&p.blocked)||filter===connection(p))&&[p.mac,displayName(p),hostname(p),p.live?.ip,p.live?.lastIp].join(" ").toLowerCase().includes(q.toLowerCase()))
  return <main onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={()=>{gesture.current=null}}>
  <header><div className="brand"><Icon i={4}/>Pocket Hotspot</div><button onClick={()=>send({action:"refresh"})}>↻ Refresh</button></header>
  <h1>{pages[tab]}</h1>
- {(network||data.error||data.gap)&&<aside>{[network,data.error,data.gap].filter(Boolean).join(" · ")}</aside>}
+ {(network||data.error||data.gap)&&<aside>{[network,data.error,data.gap].filter(Boolean).join(" · ")} {tab!==4&&<button onClick={()=>go(4)}>View logs</button>}</aside>}
  <div className="row line"><span>{data.status} {data.ap}</span><strong>{data.enabled?data.engine:"Paused"}</strong></div>
  {tab===0&&<>
  <section className="hero">
@@ -202,8 +222,9 @@ function App(){
  {data.days.map(([date,d,u])=><div className="log" key={date}><b>{date}</b><p>↓ {bytes(d)}　↑ {bytes(u)}</p><progress value={d+u} max={Math.max(...data.days.map(r=>r[1]+r[2]))}/></div>)}
  {!data.days.length&&<p>No metered traffic yet.</p>}</section>
  <section className="panel"><h2>Activity</h2>{data.events.map(([t,s],i)=><div className="log" key={i}><small>{new Date(t).toLocaleString()}</small><div>{s}</div></div>)}{!data.events.length&&<p>No activity yet.</p>}</section></>}
+ {tab===4&&<Logs {...{data,send}}/>}
  {tab===3&&<Settings {...{data,profiles,send}}/>}
- <nav>{pages.map((page,i)=><button key={i} className={tab===i?"current":""} onClick={()=>go(i)}><Icon i={i}/>{page}</button>)}</nav>
+ <nav>{pages.map((page,i)=><button key={i} className={tab===i?"current":""} onClick={()=>go(i)}><Icon i={i===4?5:i}/>{page}</button>)}</nav>
  {edit&&<Edit p={edit} profiles={profiles} send={send} close={()=>open(null)}/>}
  {note&&<div className="notice" role="status">{note}</div>}
  </main>

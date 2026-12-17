@@ -17,7 +17,11 @@ final class Engine extends Thread {
         }
     }
     Process startCommand(String args) throws IOException {
-        return new ProcessBuilder("su","-c","set -- "+args+"\n"+script).redirectErrorStream(true).start();
+        StringBuilder saved=new StringBuilder();
+        if(args.startsWith("manage")) synchronized(store){
+            for(String mac:store.peers.keySet())if(mac.matches(Policy.MAC))saved.append(' ').append(mac);
+        }
+        return new ProcessBuilder("su","-c","PHM_SAVED='"+saved+"'\nset -- "+args+"\n"+script).redirectErrorStream(true).start();
     }
     void scan() throws Exception {
         String apk=store.context.getPackageCodePath();
@@ -63,7 +67,7 @@ final class Engine extends Thread {
         long last=SystemClock.elapsedRealtime();
         long[] prev=new long[rows.size()*2],current=new long[prev.length];
         Arrays.fill(current,-1);
-        boolean stopping=false, removed=false, ready=false, fast=false;
+        boolean stopping=false, removed=false, ready=false, fast=false, announced=false;
         Set<Integer> pending=new HashSet<>();
         String failure="No verified rule readback";
         try(BufferedReader in=new BufferedReader(new InputStreamReader(p.getInputStream()))){
@@ -72,7 +76,8 @@ final class Engine extends Thread {
                     if((closed || version!=store.version) && !stopping){
                         stopping=true;
                         store.engine="Removing previous rules";
-                        p.getOutputStream().close();
+                        p.getOutputStream().write("stop\n".getBytes("US-ASCII"));
+                        p.getOutputStream().flush();
                     }
                 }
                 if(!in.ready() && p.isAlive()){
@@ -82,12 +87,18 @@ final class Engine extends Thread {
                 String line=in.readLine();
                 if(line==null) break;
                 if(line.equals("READY")) ready=true;
+                if(line.equals("RECOVERED"))synchronized(store){
+                    store.event("Recovered stale priority 1 rules · matched saved device pairs");
+                    store.gap("Earlier counter coverage was interrupted. Historical totals may be incomplete.");
+                }
+                if(line.startsWith("RTNETLINK answers:"))failure=line.substring(0,Math.min(120,line.length()));
                 if(line.startsWith("ERROR ")) failure=line.substring(6);
                 if(line.equals("REMOVED")) removed=true;
                 if(line.matches("BLOCKED [0-9]")){
                     int i=line.charAt(8)-'0';
                     Policy.check(pending.remove(i),"Unexpected block response");
                     rows.get(i).put("block",true);
+                    synchronized(store){store.event("Quota block verified · slot "+(i+1));}
                 }
                 if(line.matches("METER [ab]8[0-9] [0-9]+")){
                     String[] fields=line.split(" ");
@@ -125,6 +136,11 @@ final class Engine extends Thread {
                                 p.getOutputStream().flush();
                             }
                             store.engine=pending.isEmpty()?"Active · "+rows.size()+" managed":"Applying quota block";
+                            if(!announced){
+                                store.event("Verified · "+rows.size()+" managed · "+(rows.size()*2)+" filters"
+                                    +(store.attempts>0?" · recovered after "+store.attempts+" retries":""));
+                                store.attempts=0;store.lastProblem="";announced=true;
+                            }
                             store.error="";
                         }
                     }
@@ -135,7 +151,7 @@ final class Engine extends Thread {
         } finally {
             running=null;
             try {p.getOutputStream().close();} catch(IOException ignored){}
-            if(!p.waitFor(6,TimeUnit.SECONDS)) p.destroy();
+            if(!p.waitFor(15,TimeUnit.SECONDS)) p.destroy();
             synchronized(store){store.rates.clear();}
         }
     }
@@ -148,15 +164,18 @@ final class Engine extends Thread {
                     version=store.version;
                     selected=store.selected();
                     store.engine=selected.isEmpty()?"Idle":"Applying rules";
-                    store.set("running",selected.isEmpty()?"0":"1");
+                    String flag=selected.isEmpty()?"0":"1";
+                    if(!flag.equals(store.setting("running","0")))store.set("running",flag);
+                    if(selected.isEmpty()){store.error="";store.attempts=0;}
                 }
                 if(selected.isEmpty()){Thread.sleep(800);continue;}
                 monitor(selected,version);
-                synchronized(store){store.set("running","0");}
+                synchronized(store){store.set("running","0");store.event("Previous filters removed");}
             } catch(Exception e) {
                 synchronized(store){
                     store.engine="Waiting to retry";
                     store.error=e.getMessage()==null?"Engine interrupted":e.getMessage();
+                    store.problem(store.error);
                     store.gap("Counter coverage interrupted. Totals may be incomplete.");
                 }
                 SystemClock.sleep(8000);
@@ -171,6 +190,7 @@ final class Engine extends Thread {
                 synchronized(store){
                     store.associationsKnown=false;store.confirmed.clear();store.ap="";store.count=0;
                     store.status=e.getMessage()==null?"No hotspot":e.getMessage();
+                    store.discoveryEvent(store.status);
                 }
             }
             for(int i=0;i<60 && !closed;i++){

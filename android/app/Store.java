@@ -18,6 +18,9 @@ final class Store {
     boolean associationsKnown;
     final Set<String> systemBlocked=new LinkedHashSet<>();
     boolean refresh=true;
+    String lastProblem="",lastDiscovery="";
+    long lastProblemAt;
+    int attempts;
     final Context context;
     Store(Context c) throws Exception {
         context=c;
@@ -29,6 +32,7 @@ final class Store {
         try(Cursor cur=db.rawQuery("SELECT mac,data FROM devices ORDER BY mac",null)) {
             while(cur.moveToNext()) peers.put(cur.getString(0),new JSONObject(cur.getString(1)));
         }
+        event("Service started · "+peers.size()+" saved devices");
         if(setting("running","0").equals("1")) gap("Service interrupted. Usage may be incomplete.");
     }
     String setting(String key,String fallback) {
@@ -42,6 +46,18 @@ final class Store {
     void event(String detail) {
         db.execSQL("INSERT INTO events VALUES(?,?)",new Object[]{System.currentTimeMillis(),detail});
         db.execSQL("DELETE FROM events WHERE rowid NOT IN (SELECT rowid FROM events ORDER BY rowid DESC LIMIT 300)");
+    }
+    synchronized void problem(String reason) {
+        long now=System.currentTimeMillis();
+        attempts++;
+        if(!reason.equals(lastProblem)||now-lastProblemAt>=300000){
+            event("Error · "+reason+" · retry "+attempts);
+            lastProblemAt=now;
+            lastProblem=reason;
+        }
+    }
+    synchronized void discoveryEvent(String text) {
+        if(!text.equals(lastDiscovery)){event("Wi-Fi · "+text);lastDiscovery=text;}
     }
     synchronized void gap(String reason) {
         if(!reason.equals(setting("gap",""))) event(reason);
@@ -88,6 +104,7 @@ final class Store {
         live.clear(); live.putAll(found);
         confirmed.retainAll(live.keySet());
         ap=name; count=n; lastScan=now;
+        discoveryEvent(name.isEmpty()?"Hotspot off":name+" · "+n+" online · "+stations.size()+" verified");
         status=name.isEmpty()?"Hotspot off":associationsKnown?"Hotspot on":"Checking Wi-Fi connections";
     }
     synchronized void sample(List<JSONObject> applied,long[] increment,long elapsed) throws Exception {
@@ -126,6 +143,10 @@ final class Store {
     }
     synchronized void command(JSONObject req) throws Exception {
         String action=req.getString("action");
+        if(action.equals("ackGap")){
+            Policy.check(error.isEmpty() && (engine.startsWith("Active")||engine.equals("Idle")),"Wait for recovery first");
+            set("gap","");event("Usage gap acknowledged · historical totals may be incomplete");return;
+        }
         if(action.equals("refresh")){refresh=true;return;}
         if(action.equals("settings")){
             boolean enabled=req.getBoolean("enabled");
@@ -170,6 +191,8 @@ final class Store {
         }else throw new IllegalArgumentException("Unknown action");
         save(p); peers.put(mac,p);
         event(action+" · "+(p.optString("name").isEmpty()?mac:p.optString("name")));
+        if(action.equals("save"))event("Policy · "+(p.optBoolean("managed")?
+            "down "+p.getInt("down")+" / up "+p.getInt("up")+" Kbps · "+(blocked(p)?"blocked":"allowed"):"management off"));
         version++; refresh=true;
     }
     synchronized JSONObject snapshot() throws Exception {
@@ -187,13 +210,13 @@ final class Store {
             if(r!=null && now-lastSample<7000) p.put("dr",r[0]).put("ur",r[1]);
             devices.put(p);
         }
-        try(Cursor c=db.rawQuery("SELECT t,detail FROM events ORDER BY rowid DESC LIMIT 60",null)){
+        try(Cursor c=db.rawQuery("SELECT t,detail FROM events ORDER BY rowid DESC LIMIT 150",null)){
             while(c.moveToNext()) history.put(new JSONArray().put(c.getLong(0)).put(c.getString(1)));
         }
         try(Cursor c=db.rawQuery("SELECT day,sum(down),sum(up) FROM daily GROUP BY day ORDER BY day DESC LIMIT 30",null)){
             while(c.moveToNext()) daily.put(new JSONArray().put(c.getString(0)).put(c.getLong(1)).put(c.getLong(2)));
         }
-        return data.put("devices",devices).put("events",history).put("days",daily).put("ap",ap).put("count",count)
+        return data.put("attempts",attempts).put("devices",devices).put("events",history).put("days",daily).put("ap",ap).put("count",count)
             .put("profiles",new JSONArray(setting("profiles","[]"))).put("status",status).put("engine",engine)
             .put("error",error).put("gap",setting("gap","")).put("sample",lastSample).put("scan",lastScan)
             .put("enabled",setting("enabled","1").equals("1"))
