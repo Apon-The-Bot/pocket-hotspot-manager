@@ -144,6 +144,9 @@ with sync_playwright() as pw:
         page.locator(".pull.spinning").wait_for()
         page.get_by_text("Updated",exact=True).wait_for()
         assert not page.locator(".pull.spinning").count()
+        page.locator(".pull.success path").wait_for()
+        page.locator(".pull.idle").wait_for(state="attached")
+        page.wait_for_function("getComputedStyle(document.querySelector('.pull')).opacity==='0'")
         assert sent[before:]==[{"action":"refresh"}]
         page.locator("main").evaluate("el=>el.style.minHeight=''")
         search=page.get_by_placeholder("Find name, MAC or IP")

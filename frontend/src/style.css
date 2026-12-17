@@ -34,8 +34,14 @@ fieldset{border:0;margin:0;padding:0;min-width:0}fieldset:disabled{opacity:.55}.
 .pull[style*="--pull"]{transition:none}
 .pull svg{transform:rotate(-90deg)}
 .pull circle:last-child{stroke-dashoffset:calc(100 - 100 * var(--pull))}
-.pull.spinning{--pull:1}
+.pull.spinning,.pull.success{--pull:1}
 .pull.spinning circle:last-child{stroke-dashoffset:30}
 .pull.spinning svg{animation:refresh-turn .75s linear infinite}
 @keyframes refresh-turn{to{transform:rotate(270deg)}}
-@media(prefers-reduced-motion:reduce){.pull{transition:none}.pull.spinning svg{animation:none}}
+.pull.success{background:var(--spot);color:#123e36}
+.pull.success.leaving{opacity:0;transform:translate(-50%,42px) scale(.85);transition:opacity .22s ease,transform .24s ease}
+.pull.success svg{transform:none;animation:check-pop .32s ease-out}
+.pull.success path{stroke-dasharray:1;animation:check-draw .26s ease-out}
+@keyframes check-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes check-pop{0%{transform:scale(.75)}65%{transform:scale(1.1)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.pull,.pull.success.leaving{transition:none}.pull.spinning svg,.pull.success svg,.pull.success path{animation:none}}

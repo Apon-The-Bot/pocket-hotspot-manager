@@ -162,7 +162,12 @@ function App(){
  const gesture=React.useRef<{x:number,y:number}|null>(null)
  const indicator=React.useRef<HTMLDivElement>(null)
  const busy=React.useRef(false)
- const [scanning,setScanning]=useState(false)
+ const [phase,setPhase]=useState<"idle"|"spinning"|"success"|"leaving">("idle")
+ useEffect(()=>{
+  if(phase!=="success"&&phase!=="leaving")return
+  const timer=phase==="success"?setTimeout(()=>setPhase("leaving"),700):setTimeout(()=>setPhase("idle"),280)
+  return()=>clearTimeout(timer)
+ },[phase])
  function cancelSwipe(){
   gesture.current=null
   indicator.current?.style.removeProperty("--pull")
@@ -170,6 +175,7 @@ function App(){
  function startSwipe(e:React.TouchEvent){
   cancelSwipe()
   if(tab>=2||edit||busy.current||window.scrollY>1||e.touches.length!==1||(e.target as HTMLElement).closest("input,nav,select"))return
+  if(phase==="success"||phase==="leaving")setPhase("idle")
   const t=e.touches[0]
   gesture.current={x:t.clientX,y:t.clientY}
  }
@@ -196,7 +202,7 @@ function App(){
  async function send(req){
   const scan=req.action==="refresh"
   if(scan&&busy.current)return false
-  if(scan){busy.current=true;setScanning(true);say("Refreshing…")}
+  if(scan){busy.current=true;setPhase("spinning");say("Refreshing…")}
   try{
    await api(req)
    if(scan){
@@ -204,13 +210,15 @@ function App(){
      await new Promise(resolve=>setTimeout(resolve,380))
      const next=await api()
      setData(next);err("")
-     if(next.scan!==data?.scan){say("Updated");return true}
+     if(next.scan!==data?.scan){
+      setPhase("success");say("Updated");return true
+     }
     }
     say("Still checking hotspot…")
    }else{say(req.action==="ackGap"?"Gap acknowledged":"Saved · check service status");await refresh()}
    return true
   }catch(e){say(e.message);return false}
-  finally{if(scan){busy.current=false;setScanning(false)}}
+  finally{if(scan){busy.current=false;setPhase(p=>p==="spinning"?"idle":p)}}
  }
  if(!data)return <main><h1>Pocket Hotspot</h1><p>{network||"Starting local service…"}</p><button onClick={refresh}>Retry</button></main>
  const profiles=data.profiles.length?data.profiles:presets
@@ -222,10 +230,12 @@ function App(){
  const devices=[...data.devices].sort((a,b)=>rank(a)-rank(b))
  const list=devices.filter(p=>(filter==="All"||filter==="Managed"&&p.managed||filter==="Blocked"&&(p.systemBlocked||p.managed&&p.blocked)||filter===connection(p))&&[p.mac,displayName(p),hostname(p),p.live?.ip,p.live?.lastIp].join(" ").toLowerCase().includes(q.toLowerCase()))
  return <main onTouchStart={startSwipe} onTouchMove={moveSwipe} onTouchEnd={endSwipe} onTouchCancel={cancelSwipe}>
- <div ref={indicator} className={scanning?"pull spinning":"pull"} aria-hidden="true">
+ <div ref={indicator} className={`pull ${phase==="leaving"?"success leaving":phase}`} aria-hidden="true">
   <svg width="26" height="26" viewBox="0 0 28 28" fill="none" strokeWidth="3">
+   {phase==="success"||phase==="leaving"?<path d="M5 14l6 6L23 8" pathLength="1" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"/>:<>
    <circle cx="14" cy="14" r="11" stroke="var(--edge)"/>
    <circle cx="14" cy="14" r="11" stroke="currentColor" strokeLinecap="round" pathLength="100" strokeDasharray="100"/>
+   </>}
   </svg>
  </div>
  <header><div className="brand"><Icon i={4}/>Pocket Hotspot</div><button onClick={()=>send({action:"refresh"})}>↻ Refresh</button></header>

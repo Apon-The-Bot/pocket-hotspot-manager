@@ -25,6 +25,21 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        // Request a supported rate for this window only. Android decides the actual cadence.
+        Display display=getWindowManager().getDefaultDisplay();
+        Display.Mode current=display.getMode();
+        float preferred=0;
+        for(Display.Mode mode:display.getSupportedModes()){
+            float hz=mode.getRefreshRate();
+            if(mode.getPhysicalWidth()==current.getPhysicalWidth() &&
+               mode.getPhysicalHeight()==current.getPhysicalHeight() &&
+               hz>60.5f && hz<=120.5f) preferred=Math.max(preferred,hz);
+        }
+        if(preferred>0 && current.getRefreshRate()<=120.5f){
+            WindowManager.LayoutParams params=getWindow().getAttributes();
+            params.preferredRefreshRate=preferred;
+            getWindow().setAttributes(params);
+        }
         web=new WebView(this);
         web.setBackgroundColor(Color.rgb(247,247,240));
         FrameLayout frame=new FrameLayout(this);
