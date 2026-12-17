@@ -9,7 +9,7 @@ base = Path(__file__).resolve().parents[1] / "frontend"
 sample = {"online":True,"mac": "02:00:00:00:00:01", "live": {
     "hostname": "Study-Tablet", "ip": "192.0.2.42", "state": "REACHABLE", "since": 1700000000000}}
 state = dict(devices=[{"online":False,"systemBlocked":True,"name":"Old phone","mac":"02:00:00:00:00:02"},sample], events=[[1700000000000,"Error · priority in use"],[1700000001000,"Verified · 3 managed"]], days=[], profiles=[], ap="test0", count=1,
-             engine="Idle", status="Hotspot on", enabled=True, restart=False)
+             engine="Idle", gap="Earlier counter interruption", error="", status="Hotspot on", enabled=True, restart=False)
 sent = []
 
 
@@ -67,6 +67,22 @@ with sync_playwright() as pw:
         page.goto("http://127.0.0.1:8876/#fixture")
         page.get_by_text("192.0.2.42").wait_for()
         assert page.locator(".tile .online,.tile .offline").all_text_contents()==["Online","Offline"]
+        alert=page.get_by_role("alert")
+        shortcut=page.get_by_role("button",name="View logs",exact=True)
+        assert alert.count()==0 and shortcut.count()==0
+        state.update(error="priority in use",engine="Waiting to retry")
+        alert.wait_for()
+        assert "priority in use" in alert.inner_text() and state["gap"] not in alert.inner_text()
+        shortcut.click()
+        page.get_by_role("heading",name="Diagnostics").wait_for()
+        assert shortcut.count()==0
+        page.get_by_role("button",name="Overview",exact=True).click()
+        state.update(error="",engine="Active")
+        alert.wait_for(state="detached")
+        assert shortcut.count()==0
+        page.get_by_role("button",name="Logs",exact=True).click()
+        page.get_by_text("Earlier usage gap",exact=False).wait_for()
+        page.get_by_role("button",name="Overview",exact=True).click()
         sample.update(managed=True,down=256,up=128,dr=32000,ur=16000,offeredDown=150000,offeredUp=24000)
         page.get_by_role("button",name="Devices",exact=True).click()
         page.get_by_text("Before limit",exact=True).wait_for()

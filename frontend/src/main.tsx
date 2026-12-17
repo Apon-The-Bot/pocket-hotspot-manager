@@ -147,7 +147,7 @@ function Logs({data,send}:{data:State,send:(req:object)=>Promise<boolean>}){
  <p>Last scan {when(data.scan)}<br/>Last traffic sample {when(data.sample)} · {data.attempts||0} retries</p>
  {data.error?.includes("priority")&&<p>Another rule occupies priority 1. Unrecognized filters are left in place. Check other traffic managers before retrying.</p>}
  {data.gap&&!data.error&&(data.engine.startsWith("Active")||data.engine==="Idle")&&
- <><p>Earlier gaps cannot be reconstructed. Acknowledging keeps usage and log entries.</p>
+ <><p>Earlier usage gap · {data.gap}</p><p>Acknowledging keeps usage and log entries.</p>
  <button onClick={()=>send({action:"ackGap"})}>Acknowledge gap</button></>}
  </section>
  <section className="panel"><h2>Network log</h2>
@@ -199,6 +199,7 @@ function App(){
  const profiles=data.profiles.length?data.profiles:presets
  const controlled=data.devices.filter(p=>p.managed)
  const sum=(key:string)=>controlled.reduce((n,p)=>n+(p[key]||0),0)
+ const currentError=network||data.error
  const pages=["Overview","Devices","Usage","Settings","Logs"]
  const rank=(p:Peer)=>p.online?0:p.online===false?2:1
  const devices=[...data.devices].sort((a,b)=>rank(a)-rank(b))
@@ -206,7 +207,7 @@ function App(){
  return <main onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={()=>{gesture.current=null}}>
  <header><div className="brand"><Icon i={4}/>Pocket Hotspot</div><button onClick={()=>send({action:"refresh"})}>↻ Refresh</button></header>
  <h1>{pages[tab]}</h1>
- {(network||data.error||data.gap)&&<aside>{[network,data.error,data.gap].filter(Boolean).join(" · ")} {tab!==4&&<button onClick={()=>go(4)}>View logs</button>}</aside>}
+ {currentError&&<aside role="alert">{currentError} {tab!==4&&<button className="log-link" onClick={()=>go(4)}>View logs</button>}</aside>}
  <div className="row line"><span>{data.status} {data.ap}</span><strong>{data.enabled?data.engine:"Paused"}</strong></div>
  {tab===0&&<>
  <section className="hero">
