@@ -118,14 +118,28 @@ with sync_playwright() as pw:
             assert page.locator(".tile b").all_text_contents()==[expected]
         page.get_by_role("button",name="All",exact=True).click()
         page.get_by_text("Blocked by Android",exact=True).wait_for()
-        page.evaluate("""() => {
-          const main=document.querySelector("main")
-          const point=y=>new Touch({identifier:1,target:main,clientX:90,clientY:y})
-          main.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,touches:[point(400)]}))
-          main.dispatchEvent(new TouchEvent("touchend",{bubbles:true,changedTouches:[point(150)]}))
-        }""")
+        def swipe(offset, start, end):
+            return page.evaluate("""([offset,start,end]) => {
+              const main=document.querySelector("main")
+              main.style.minHeight="200vh"
+              window.scrollTo(0,offset)
+              const point=y=>new Touch({identifier:1,target:main,clientX:90,clientY:y})
+              main.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,touches:[point(start)]}))
+              main.dispatchEvent(new TouchEvent("touchend",{bubbles:true,changedTouches:[point(end)]}))
+              return window.scrollY
+            }""",[offset,start,end])
+        before=len(sent)
+        swipe(0,400,150)
+        swipe(0,150,190)
+        assert swipe(120,150,400)>1
+        assert swipe(120,400,150)>1
+        page.evaluate("() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))")
+        assert len(sent)==before
+        assert not page.get_by_text("Refreshing…",exact=True).count()
+        swipe(0,150,400)
         page.get_by_text("Updated",exact=True).wait_for()
-        assert sent[-1]=={"action":"refresh"}
+        assert sent[before:]==[{"action":"refresh"}]
+        page.locator("main").evaluate("el=>el.style.minHeight=''")
         search=page.get_by_placeholder("Find name, MAC or IP")
         search.fill("no-match")
         page.get_by_text("No matching addresses.").wait_for()

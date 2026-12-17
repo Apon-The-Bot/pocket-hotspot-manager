@@ -17,7 +17,7 @@
 ## Limit one hotspot device to 2 Mbps
 
 1. On the **host phone**, [verify and install the APK](docs/guide.md#install-and-verify). Open Pocket Hotspot and grant it Magisk Superuser access. No PC is required.
-2. Turn on Android’s Wi-Fi hotspot. Connect a guest, then open **Devices → Online**. Swipe up to refresh. Check the guest’s Wi-Fi MAC before changing a rule.
+2. Turn on Android’s Wi-Fi hotspot. Connect a guest, then open **Devices → Online**. Pull down from the top to refresh. Check the guest’s Wi-Fi MAC before changing a rule.
 3. Tap the device and enable **Manage and meter this device**. Choose **Normal**, or enter **2000** under ↓ Kbps and **1000** under ↑ Kbps.
 4. Choose **Unlimited** under Data quota, or set a cap such as **500 MB**. Select **Count uploads too** to count both directions.
 5. Tap **Save settings** and wait for **Active**. Check the guest’s transfer before relying on the limit. Set one speed to **0** to leave that direction unlimited.

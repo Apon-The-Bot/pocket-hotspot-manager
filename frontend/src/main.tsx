@@ -170,7 +170,7 @@ function App(){
   gesture.current=null
   if(!start||!t||e.touches.length||busy.current)return
   const dy=t.clientY-start.y
-  if(Math.abs(dy)>Math.abs(t.clientX-start.x)*2&&(dy<=-90||start.top&&dy>=80))send({action:"refresh"})
+  if(start.top&&window.scrollY<=1&&dy>=80&&dy>Math.abs(t.clientX-start.x)*2)send({action:"refresh"})
  }
  const refresh=()=>api().then(d=>{setData(d);err("")}).catch(e=>err(e.message))
  useEffect(()=>{refresh();const id=setInterval(()=>{if(!document.hidden)refresh()},2500);return()=>clearInterval(id)},[])
@@ -216,7 +216,7 @@ function App(){
  <p>{bytes(sum("rx")+sum("tx"))} recorded · {controlled.length} managed</p>
  </section>
  <div className="row"><h2>Wi-Fi devices</h2><button onClick={()=>go(1)}>See all ›</button></div>
- <p>Swipe up to refresh. Online devices are connected to this hotspot.</p>
+ <p>Pull down from the top to refresh. Online devices are connected to this hotspot.</p>
  {devices.slice(0,5).map(p=><Device key={p.mac} p={p} edit={()=>open(p)}/>)}</>}
  {tab===1&&<><input placeholder="Find name, MAC or IP" aria-label="Search devices" value={q} onChange={e=>search(e.target.value)}/>
  {filter==="Blocked"&&<p>Includes Android hotspot blocks and Pocket Hotspot rules.</p>}

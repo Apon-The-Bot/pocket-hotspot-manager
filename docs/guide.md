@@ -15,7 +15,7 @@ Use an already rooted host that you own or administer. The project does not dist
 
 ## Recognize a guest
 
-Swipe up on Overview or Devices, pull down from the top or tap Refresh. Wait for **Updated**. Online means associated with Wi-Fi, even if the guest is idle or blocked by an app rule. Checking means the app cannot confirm the list yet. Recent unsaved entries can disappear after a service restart.
+On Overview or Devices, pull down from the top or tap Refresh. Wait for **Updated**. Online means associated with Wi-Fi, even if the guest is idle or blocked by an app rule. Checking means the app cannot confirm the list yet. Recent unsaved entries can disappear after a service restart.
 
 Compare the MAC in the guest’s details for this particular network. A nickname overrides the detected DHCP name. Clear the nickname to use the detected name again. When a name is unavailable the app shows a MAC suffix. Search accepts a nickname, hostname, MAC or IP.
 
