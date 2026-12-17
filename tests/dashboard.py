@@ -125,6 +125,10 @@ with sync_playwright() as pw:
               window.scrollTo(0,offset)
               const point=y=>new Touch({identifier:1,target:main,clientX:90,clientY:y})
               main.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,touches:[point(start)]}))
+              main.dispatchEvent(new TouchEvent("touchmove",{bubbles:true,touches:[point(end)]}))
+              const pull=document.querySelector(".pull")
+              const expected=offset===0?Math.max(0,Math.min(1,(end-start)/80)):0
+              if(Number(getComputedStyle(pull).getPropertyValue("--pull"))!==expected)throw Error("pull progress")
               main.dispatchEvent(new TouchEvent("touchend",{bubbles:true,changedTouches:[point(end)]}))
               return window.scrollY
             }""",[offset,start,end])
@@ -137,7 +141,9 @@ with sync_playwright() as pw:
         assert len(sent)==before
         assert not page.get_by_text("Refreshing…",exact=True).count()
         swipe(0,150,400)
+        page.locator(".pull.spinning").wait_for()
         page.get_by_text("Updated",exact=True).wait_for()
+        assert not page.locator(".pull.spinning").count()
         assert sent[before:]==[{"action":"refresh"}]
         page.locator("main").evaluate("el=>el.style.minHeight=''")
         search=page.get_by_placeholder("Find name, MAC or IP")

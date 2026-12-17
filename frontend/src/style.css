@@ -29,3 +29,13 @@ fieldset{border:0;margin:0;padding:0;min-width:0}fieldset:disabled{opacity:.55}.
 .badge.online{background:#d5f9e1;color:#075e37}
 .badge.offline{background:var(--edge);color:var(--soft)}
 .badge.online:before,.badge.offline:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px}
+
+.pull{--pull:0;position:fixed;top:0;left:50%;z-index:2;pointer-events:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--paper);color:var(--accent);box-shadow:0 3px 12px #081f2933;opacity:min(1,calc(var(--pull)*2));transform:translate(-50%,calc(-48px + 108px * var(--pull)));transition:transform .18s ease-out,opacity .15s}
+.pull[style*="--pull"]{transition:none}
+.pull svg{transform:rotate(-90deg)}
+.pull circle:last-child{stroke-dashoffset:calc(100 - 100 * var(--pull))}
+.pull.spinning{--pull:1}
+.pull.spinning circle:last-child{stroke-dashoffset:30}
+.pull.spinning svg{animation:refresh-turn .75s linear infinite}
+@keyframes refresh-turn{to{transform:rotate(270deg)}}
+@media(prefers-reduced-motion:reduce){.pull{transition:none}.pull.spinning svg{animation:none}}
