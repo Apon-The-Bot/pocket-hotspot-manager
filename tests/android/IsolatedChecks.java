@@ -116,9 +116,12 @@ public class IsolatedChecks extends Instrumentation {
                 .put("managed",true).put("mb",1).put("total",true).put("block",false).put("down",2000).put("up",512));
             Policy.check("Study-Tablet".equals(s.selected().get(0).getString("hostname")) &&
                 "Test".equals(s.selected().get(0).getString("name")),"Hostname and nickname");
-            s.sample(s.selected(),new long[]{200000,799999},2000);
+            s.sample(s.selected(),new long[]{200000,799999},new long[]{400000,2000000},2000);
+            JSONObject measured=s.snapshot().getJSONArray("devices").getJSONObject(0);
+            Policy.check(measured.getLong("offeredDown")==1000000 && measured.getLong("dr")==399999 &&
+                measured.getLong("offeredUp")==200000 && measured.getLong("ur")==100000,"Directional stats");
             Policy.check(!Store.over(s.selected().get(0)),"Early block");
-            s.sample(s.selected(),new long[]{1,0},2000);
+            s.sample(s.selected(),new long[]{1,0},new long[]{7,0},2000);
             Policy.check(Store.blocked(s.selected().get(0)),"Late block");
             s.command(new JSONObject().put("action","reset").put("mac",mac));
             Policy.check(!Store.blocked(s.selected().get(0)) && s.snapshot().getJSONArray("days").length()==1,"Reset");
@@ -134,6 +137,7 @@ public class IsolatedChecks extends Instrumentation {
                     "snapshot\n"+(mode==1?"block_slot 0\nif ping -c 1 -W 1 127.0.0.1 >/dev/null; then exit 5; else echo AUTO_DROP; fi\n":"")+"rollback\n";
                 String res=run(cmd);
                 Policy.check(res.contains(mode==2?"DROP_PACKET":"PASS_PACKET"),"Block state");
+                if(mode==1)Policy.check(res.contains("OFFER a80 ") && res.contains("OFFER b80 "),"Before-limit stats");
                 if(mode==1)Policy.check(res.contains("AUTO_DROP"),"Inline quota block");
                 if(mode!=2)for(String k:new String[]{"a80","b80"})Policy.check(res.matches("(?s).*METER "+k+" [1-9][0-9]*.*"),"Counter "+k);
                 Policy.check(res.contains("METER a81 0")&&res.contains("METER b81 0")&&res.contains("REMOVED"),"Isolation or cleanup");

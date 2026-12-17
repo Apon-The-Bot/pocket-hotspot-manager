@@ -32,6 +32,12 @@ Select the guest, enable **Manage and meter this device**, then choose a profile
 
 Save and wait for **Active**. Test each direction on the guest. A 2000 Kbps limit is approximately 250 kB/s before overhead. Presets edited under Settings affect future selections. Disable management and save to release one guest’s app rules.
 
+## Checking a video stream in v0.9
+
+Under Devices, compare **Limit**, **Before limit** and **Passed** for an online, limited guest. Before limit measures offered traffic at the Wi-Fi filter, including packets dropped there. Passed measures traffic admitted by the filter and feeds the usage counter. A dash means a measurement is unavailable. Neither number measures the mobile carrier bill.
+
+Short bursts can pass above the average. Observe sustained activity over a minute. A player may switch to lower quality or play buffered video without pausing. On downloads, the host can already have received the extra data before dropping it.
+
 ## Quotas, blocking and resets
 
 - Choose a quota in decimal MB or GB. Zero means unlimited. **Count uploads too** switches from downloads alone to combined usage. Previously recorded usage counts toward an edited quota.

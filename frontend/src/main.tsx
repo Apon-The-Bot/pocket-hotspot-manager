@@ -24,7 +24,7 @@ const presets=[
  {name:"Normal",down:2000,up:1000},{name:"Fast",down:5000,up:2000},
  {name:"Unlimited",down:0,up:0}]
 type Profile=typeof presets[number]
-type Peer={mac:string,systemBlocked?:boolean,online?:boolean,name?:string,hostname?:string,live?:{hostname?:string,state?:string,ip?:string,since?:number,lastIp?:string},rx?:number,tx?:number,quota?:number,total?:boolean,block?:boolean,managed?:boolean,blocked?:boolean,exhausted?:boolean,down?:number,up?:number,dr?:number,ur?:number}
+type Peer={mac:string,systemBlocked?:boolean,online?:boolean,name?:string,hostname?:string,live?:{hostname?:string,state?:string,ip?:string,since?:number,lastIp?:string},rx?:number,tx?:number,quota?:number,total?:boolean,block?:boolean,managed?:boolean,blocked?:boolean,exhausted?:boolean,down?:number,up?:number,dr?:number,ur?:number,offeredDown?:number,offeredUp?:number}
 type State={attempts?:number,devices:Peer[],status:string,engine:string,ap:string,count:number,events:[number,string][],days:[string,number,number][],profiles:Profile[],enabled:boolean,restart:boolean,error:string,gap:string,scan:number,sample:number}
 const api=async(body?:object)=>{
  if(embedded)return new Promise<any>((resolve,reject)=>{
@@ -85,6 +85,7 @@ function Edit({p,profiles,send,close}){
  <h3>Speed profile</h3><div className="chips">{profiles.map((r,i)=><button key={i} className={form.down===r.down&&form.up===r.up?"chosen":""} onClick={()=>set({...form,down:r.down,up:r.up})}>{r.name}</button>)}</div>
  <div className="pair"><Input title="↓ Kbps" value={form.down} on={v=>change("down",v)}/><Input title="↑ Kbps" value={form.up} on={v=>change("up",v)}/></div>
  <p>1000 Kbps = 1 Mbps. Use 0 for unlimited.</p>
+ <p>Before limit includes traffic later dropped. Passed shows what crossed the rule. Short bursts can exceed the average. Videos may keep playing from a buffer or at lower quality.</p>
  <h3>Data quota</h3>
  <div className="chips">{[100,250,500,1000,2000,5000,10000,0].map(n=><button className={form.mb===n?"chosen":""} key={n} onClick={()=>change("mb",n)}>{n>=1000?n/1000+" GB":n?n+" MB":"Unlimited"}</button>)}</div>
  <Input title="Custom quota in MB" value={form.mb} on={v=>change("mb",v)}/>
@@ -106,8 +107,12 @@ function Device({p,edit}:{p:Peer,edit:()=>void}){
  {p.systemBlocked&&<span className="badge red">Blocked by Android</span>}
  {p.managed&&p.blocked&&<span className="badge red">{p.exhausted?"Quota reached":"Blocked"}</span>}
  <div className="mono">{p.name&&hostname(p)&&p.name!==hostname(p)&&<>{hostname(p)}<br/></>}{p.mac}{p.live?.ip?" · "+p.live.ip:p.live?.lastIp?" · Last IP "+p.live.lastIp:""}</div>
- {p.managed?<><div className="pair limits"><span>↓ {limit(p.down)}</span><span>↑ {limit(p.up)}</span></div>
- <div className="pair"><small>↓ {speed(p.dr)}</small><small>↑ {speed(p.ur)}</small></div>
+ {p.managed?<><div className="rate-grid">
+ <small>Speed</small><small>↓ Download</small><small>↑ Upload</small>
+ <span>Limit</span><span>{limit(p.down)}</span><span>{limit(p.up)}</span>
+ {p.online&&!p.blocked&&!!(p.down||p.up)&&<><small>Before limit</small><small>{speed(p.offeredDown)}</small><small>{speed(p.offeredUp)}</small></>}
+ <strong>Passed</strong><strong>{speed(p.dr)}</strong><strong>{speed(p.ur)}</strong>
+ </div>
  <p>↓ {bytes(p.rx)} · ↑ {bytes(p.tx)} · {bytes((p.rx||0)+(p.tx||0))} total</p>
  {quota>0&&<><progress value={Math.min(consumed,quota)} max={quota}/><small>{bytes(Math.max(0,quota-consumed))} left of {bytes(quota)}</small></>}
  </>:<p>Set speed, quota or block ›</p>}

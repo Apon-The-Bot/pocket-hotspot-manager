@@ -169,9 +169,13 @@ snapshot() {
         case "$dir" in ingress) prefix=a;; egress) prefix=b;; esac
         rows=$(listing "$dir") || return 1
         echo "$rows" | awk -v p="$prefix" '
-            /^filter /{h="";counter=0;if($4=="pref" && $5=="1" && $6=="u32" && $10 ~ ("::" p "8[0-9]$")) h=$10}
-            h!="" && /action order/ {counter=($0 ~ /police/ && $0 ~ /continue\/continue/)}
-            h!="" && counter && $1=="Sent" {print "METER",substr(h,length(h)-2),$2; counter=0}
+            /^filter /{h="";counter="";if($4=="pref" && $5=="1" && $6=="u32" && $10 ~ ("::" p "8[0-9]$")) h=$10}
+            h!="" && /action order/ {
+                counter=""
+                if(/police/ && /continue\/continue/)counter="METER"
+                if(/police/ && /drop\/pipe/)counter="OFFER"
+            }
+            h!="" && counter!="" && $1=="Sent" {print counter,substr(h,length(h)-2),$2; counter=""}
         '
     done
     echo END

@@ -107,7 +107,7 @@ final class Store {
         discoveryEvent(name.isEmpty()?"Hotspot off":name+" · "+n+" online · "+stations.size()+" verified");
         status=name.isEmpty()?"Hotspot off":associationsKnown?"Hotspot on":"Checking Wi-Fi connections";
     }
-    synchronized void sample(List<JSONObject> applied,long[] increment,long elapsed) throws Exception {
+    synchronized void sample(List<JSONObject> applied,long[] increment,long[] beforeLimit,long elapsed) throws Exception {
         Map<String,JSONObject> changes=new HashMap<>();
         db.beginTransaction();
         try {
@@ -115,7 +115,9 @@ final class Store {
                 String mac=applied.get(i).getString("mac");
                 JSONObject p=new JSONObject(peers.get(mac).toString());
                 long up=increment[i*2], down=increment[i*2+1];
-                rates.put(mac,new long[]{down*1000/elapsed,up*1000/elapsed});
+                rates.put(mac,new long[]{down*1000/elapsed,up*1000/elapsed,
+                    beforeLimit[i*2+1]<0?-1:beforeLimit[i*2+1]*1000/elapsed,
+                    beforeLimit[i*2]<0?-1:beforeLimit[i*2]*1000/elapsed});
                 if(up==0 && down==0) continue;
                 boolean before=over(p);
                 p.put("rx",Math.addExact(p.optLong("rx"),down));
@@ -207,7 +209,11 @@ final class Store {
             p.put("systemBlocked",systemBlocked.contains(mac));
             if(associationsKnown && now-lastScan<25000)p.put("online",confirmed.contains(mac));
             long[] r=rates.get(mac);
-            if(r!=null && now-lastSample<7000) p.put("dr",r[0]).put("ur",r[1]);
+            if(r!=null && now-lastSample<7000){
+                p.put("dr",r[0]).put("ur",r[1]);
+                if(r[2]>=0)p.put("offeredDown",r[2]);
+                if(r[3]>=0)p.put("offeredUp",r[3]);
+            }
             devices.put(p);
         }
         try(Cursor c=db.rawQuery("SELECT t,detail FROM events ORDER BY rowid DESC LIMIT 150",null)){

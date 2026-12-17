@@ -67,6 +67,8 @@ final class Engine extends Thread {
         long last=SystemClock.elapsedRealtime();
         long[] prev=new long[rows.size()*2],current=new long[prev.length];
         Arrays.fill(current,-1);
+        long[] prevOffer=new long[prev.length],offer=new long[prev.length];
+        Arrays.fill(offer,-1);
         boolean stopping=false, removed=false, ready=false, fast=false, announced=false;
         Set<Integer> pending=new HashSet<>();
         String failure="No verified rule readback";
@@ -100,21 +102,27 @@ final class Engine extends Thread {
                     rows.get(i).put("block",true);
                     synchronized(store){store.event("Quota block verified · slot "+(i+1));}
                 }
-                if(line.matches("METER [ab]8[0-9] [0-9]+")){
+                if(line.matches("(METER|OFFER) [ab]8[0-9] [0-9]+")){
                     String[] fields=line.split(" ");
                     int i=(fields[1].charAt(2)-'0')*2+(fields[1].startsWith("b")?1:0);
-                    Policy.check(i<current.length && current[i]<0,"Ambiguous traffic counters");
-                    current[i]=Long.parseLong(fields[2]);
+                    long[] target=fields[0].equals("OFFER")?offer:current;
+                    Policy.check(i<target.length && target[i]<0,"Ambiguous traffic counters");
+                    target[i]=Long.parseLong(fields[2]);
                 }
                 if(line.equals("END")){
                     long now=SystemClock.elapsedRealtime();
-                    long[] delta=new long[prev.length];
+                    long[] delta=new long[prev.length],before=new long[prev.length];
                     for(int i=0;i<prev.length;i++){
                         if(Store.blocked(rows.get(i/2))) continue;
                         Policy.check(current[i]>=0,"Missing traffic counter");
                         delta[i]=Policy.delta(current[i],prev[i]);prev[i]=current[i];
+                        boolean limited=rows.get(i/2).optInt(i%2==0?"up":"down")>0;
+                        // Missing optional diagnostics must not interrupt active rules.
+                        before[i]=!limited?delta[i]:offer[i]<prevOffer[i] || prevOffer[i]<0?-1:offer[i]-prevOffer[i];
+                        prevOffer[i]=offer[i];
                     }
-                    store.sample(rows,delta,Math.max(1,now-last));
+                    store.sample(rows,delta,before,Math.max(1,now-last));
+                    Arrays.fill(offer,-1);
                     Arrays.fill(current,-1); last=now;
                     synchronized(store){
                         if(!stopping && ready && version==store.version && !closed) {

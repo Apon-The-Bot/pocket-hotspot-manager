@@ -67,6 +67,13 @@ with sync_playwright() as pw:
         page.goto("http://127.0.0.1:8876/#fixture")
         page.get_by_text("192.0.2.42").wait_for()
         assert page.locator(".tile .online,.tile .offline").all_text_contents()==["Online","Offline"]
+        sample.update(managed=True,down=256,up=128,dr=32000,ur=16000,offeredDown=150000,offeredUp=24000)
+        page.get_by_role("button",name="Devices",exact=True).click()
+        page.get_by_text("Before limit",exact=True).wait_for()
+        grid=page.locator(".rate-grid")
+        assert grid.locator("strong").all_text_contents()==["Passed","256 Kbps","128 Kbps"]
+        assert "1.20 Mbps" in grid.inner_text()
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
         page.get_by_text("Study-Tablet",exact=True).click()
         assert page.get_by_label("Device name").get_attribute("placeholder")=="Study-Tablet"
         page.get_by_text("Normal", exact=True).click()
@@ -114,6 +121,8 @@ with sync_playwright() as pw:
         page.goto("http://127.0.0.1:8876/#fixture")
         page.get_by_text("Device · 00:00:01",exact=True).wait_for()
         sample["live"]["hostname"]="Study-Tablet"
+        for key in ["managed","down","up","dr","ur","offeredDown","offeredUp"]:
+            sample.pop(key)
         page.close()
     browser.close()
     print("Dashboard form, tabs, auth header and narrow layout checks passed")
