@@ -1,7 +1,7 @@
 {
  "name":"pocket-hotspot",
  "private":true,
- "version":"0.9.4",
+ "version":"0.10.0",
  "scripts":{"build":"esbuild src/main.tsx --bundle --minify --target=chrome100 --outfile=dist/main.js"},
  "dependencies":{"react":"18.3.1","react-dom":"18.3.1"},
  "devDependencies":{"esbuild":"0.25.12"}

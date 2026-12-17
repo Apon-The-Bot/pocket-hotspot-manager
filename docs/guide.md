@@ -47,6 +47,8 @@ Short bursts can pass above the average. Observe sustained activity over a minut
 
 ## Restart, update or remove
 
+In Android builds from 0.10.0, open **Settings → Touch feedback** to test or disable short vibrations. This preference applies only to Pocket Hotspot. The dashboard follows reduced motion settings. Background scans are silent.
+
 **Start after reboot** defaults to on. After the first unlock the service can reapply saved policies when root and tethering are available. Turn the hotspot back on yourself if needed. Recheck the status after a ROM update.
 
 Install newer releases from the same signing key over the existing app. A development APK and the public APK use different signing keys. If Android reports a signature conflict, record your settings first. Uninstalling deletes the local database. Before removing the app, disable enforcement, wait for Idle and verify guest connectivity. Then revoke the app’s root permission and uninstall.

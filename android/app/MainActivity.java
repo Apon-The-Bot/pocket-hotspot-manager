@@ -77,6 +77,10 @@ public final class MainActivity extends Activity {
                     @Override public void onMessage(WebMessagePort source,WebMessage message){
                         String data=message.getData();
                         if(data==null || data.length()>8192 || source!=port || jobs.isShutdown())return;
+                        if(data.startsWith("pulse:")){
+                            pulse(data.substring(6));
+                            return;
+                        }
                         jobs.execute(()->handle(source,data));
                     }
                 });
@@ -85,6 +89,31 @@ public final class MainActivity extends Activity {
         });
         setContentView(frame);
         startForegroundService(new Intent(this,ManagerService.class));
+    }
+    private long lastPulse;
+    private boolean vibrationEnabled(){
+        return getSharedPreferences("phm",0).getBoolean("vibration",true);
+    }
+    // Only the visible dashboard can request fixed, short feedback. No background alerts.
+    private void pulse(String kind){
+        if(!foreground || !web.hasWindowFocus() || !vibrationEnabled()
+                || getSystemService(KeyguardManager.class).isDeviceLocked())return;
+        long now=SystemClock.uptimeMillis();
+        if(now-lastPulse<90)return;
+        int duration, amplitude;
+        switch(kind){
+            case "select": duration=12; amplitude=95; break;
+            case "confirm": duration=22; amplitude=160; break;
+            case "error": duration=35; amplitude=190; break;
+            default: return;
+        }
+        try{
+            Vibrator motor=getSystemService(Vibrator.class);
+            if(motor==null || !motor.hasVibrator())return;
+            lastPulse=now;
+            motor.vibrate(VibrationEffect.createOneShot(duration,
+                motor.hasAmplitudeControl()?amplitude:VibrationEffect.DEFAULT_AMPLITUDE));
+        }catch(RuntimeException ignored){ /* Feedback is optional. */ }
     }
     private void handle(WebMessagePort source,String data){
         try {
@@ -98,9 +127,15 @@ public final class MainActivity extends Activity {
             }else{
                 try{
                     if(envelope.has("body")){
-                        api.store.command(envelope.getJSONObject("body"));
+                        JSONObject request=envelope.getJSONObject("body");
+                        if("vibration".equals(request.optString("action"))){
+                            getSharedPreferences("phm",0).edit()
+                                .putBoolean("vibration",request.getBoolean("enabled")).apply();
+                        }else api.store.command(request);
                         response.put("value",new JSONObject().put("saved",true));
-                    }else response.put("value",api.store.snapshot());
+                    }else response.put("value",api.store.snapshot()
+                        .put("vibration",vibrationEnabled())
+                        .put("reduceMotion",!android.animation.ValueAnimator.areAnimatorsEnabled()));
                 }catch(IllegalArgumentException e){response.put("error",e.getMessage());}
                 catch(Exception e){response.put("error","Could not read or save settings");}
             }

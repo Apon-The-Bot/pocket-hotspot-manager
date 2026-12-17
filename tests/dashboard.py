@@ -47,12 +47,12 @@ def screenshots(browser):
     page.route("**/*",handle)
     page.goto("http://127.0.0.1:8876/#fixture")
     page.get_by_text("Study tablet",exact=True).wait_for()
-    page.screenshot(path=out/"overview.png")
+    page.screenshot(animations="disabled",path=out/"overview.png")
     page.get_by_role("button",name="Devices",exact=True).click()
-    page.screenshot(path=out/"devices.png")
+    page.screenshot(animations="disabled",path=out/"devices.png")
     page.get_by_text("Study tablet",exact=True).click()
     page.get_by_role("dialog").wait_for()
-    page.screenshot(path=out/"limits.png")
+    page.screenshot(animations="disabled",path=out/"limits.png")
     page.close()
     state.update(saved)
 
@@ -91,6 +91,7 @@ with sync_playwright() as pw:
         assert "1.20 Mbps" in grid.inner_text()
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
         page.get_by_text("Study-Tablet",exact=True).click()
+        assert page.locator("nav").evaluate("el=>!!el.closest('[inert]')")
         assert page.get_by_label("Device name").get_attribute("placeholder")=="Study-Tablet"
         page.get_by_text("Normal", exact=True).click()
         page.get_by_text("500 MB", exact=True).click()
@@ -98,6 +99,7 @@ with sync_playwright() as pw:
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
         page.get_by_text("Save settings").click()
         page.get_by_role("dialog").wait_for(state="hidden")
+        assert not page.locator("nav").evaluate("el=>!!el.closest('[inert]')")
         assert sent[-1]["down"] == 2000 and sent[-1]["up"] == 1000
         assert sent[-1]["mb"] == 500 and sent[-1]["managed"] and sent[-1]["total"]
         page.get_by_role("button",name="Logs",exact=True).click()
@@ -163,5 +165,35 @@ with sync_playwright() as pw:
         for key in ["managed","down","up","dr","ur","offeredDown","offeredUp"]:
             sample.pop(key)
         page.close()
+    # Exercise the private Android message port without a real vibrator or hotspot.
+    page=browser.new_page(viewport={"width":375,"height":800})
+    page.set_default_timeout(4000)
+    def asset(route):
+        name=route.request.url.rsplit("/",1)[-1]
+        if name not in ("index.html","main.js","main.css"):
+            return route.abort()
+        route.fulfill(path=base/name if name=="index.html" else base/"dist"/name)
+    page.route("**/*",asset)
+    page.goto("https://appassets.androidplatform.net/index.html")
+    page.evaluate("""state=>{
+      const ch=new MessageChannel()
+      window.pulses=[]
+      ch.port1.onmessage=e=>{
+        if(e.data.startsWith("pulse:")){pulses.push(e.data);return}
+        const {id,body}=JSON.parse(e.data)
+        if(body?.action==="vibration")state.vibration=body.enabled
+        ch.port1.postMessage(JSON.stringify({id,value:state}))
+      }
+      window.postMessage("pocket","*",[ch.port2])
+    }""",dict(state,reduceMotion=True,vibration=True,days=[["2026-01-01",3000,1000]]))
+    page.get_by_role("button",name="Usage",exact=True).click()
+    assert page.locator(".traffic span").first.evaluate("el=>el.style.width")=="75%"
+    assert page.evaluate("getComputedStyle(document.querySelector('.screen')).animationName==='none'")
+    page.get_by_role("button",name="Settings",exact=True).click()
+    page.get_by_text("Test vibration").click()
+    page.wait_for_function("pulses.includes('pulse:confirm')")
+    page.get_by_label("Haptics & vibration").click()
+    page.wait_for_function("Array.from(document.querySelectorAll('button')).some(b=>b.innerText=='Test vibration'&&b.disabled)")
+    page.close()
     browser.close()
     print("Dashboard form, tabs, auth header and narrow layout checks passed")
